@@ -1,0 +1,23 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "dev",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev"],
+      "port": 3000
+    },
+    {
+      "name": "dev-prod-api",
+      "runtimeExecutable": "env",
+      "runtimeArgs": ["NEXT_PUBLIC_API_BASE_URL=https://api.resulthubnsut.com/api", "npm", "run", "dev", "--", "-p", "3100"],
+      "port": 3100
+    },
+    {
+      "name": "dev-local-api",
+      "runtimeExecutable": "env",
+      "runtimeArgs": ["NEXT_PUBLIC_API_BASE_URL=http://localhost:4123/api", "npm", "run", "dev"],
+      "port": 3000
+    }
+  ]
+}

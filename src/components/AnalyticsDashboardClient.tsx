@@ -233,13 +233,13 @@ export default function AnalyticsDashboardClient() {
             {top10.length > 0 && (
                 <div className="card overflow-hidden">
                     <div
-                        className="px-5 py-3 border-b flex items-center justify-between"
+                        className="px-5 py-3 border-b flex flex-wrap items-center justify-between gap-x-4 gap-y-1"
                         style={{ borderColor: "var(--border)", backgroundColor: "var(--background)" }}
                     >
                         <p className="font-semibold" style={{ color: "var(--text-primary)" }}>
                             🏆 Top 10 Students — Batch {selectedYear}
                         </p>
-                        <Link href="/" className="text-xs font-medium" style={{ color: "var(--accent)" }}>
+                        <Link href={`/result?batch=${encodeURIComponent(selectedYear)}`} className="text-xs font-medium whitespace-nowrap" style={{ color: "var(--accent)" }}>
                             View full rankings →
                         </Link>
                     </div>

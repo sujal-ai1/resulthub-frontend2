@@ -6,20 +6,21 @@ import { ThemeToggle } from './ThemeToggle';
 import { useState, useRef, useEffect } from 'react';
 import { useCollege, College, COLLEGE_LABELS } from './CollegeProvider';
 
-// Priority tiers control which links show at each breakpoint:
-//  1 = always visible (xs+), 2 = sm+ (640px), 3 = md+ (768px)
+// The brand mark links home, so "Home" isn't repeated in the bar.
+// `inline` links sit in the desktop bar: tier 1 from lg (1024px), tier 2 from xl (1280px).
+// Below lg every link lives in the menu panel instead.
 const navLinks = [
-  { href: '/', label: 'Home', priority: 1 },
-  { href: '/result', label: 'Results', priority: 1 },
-  { href: '/analytics', label: 'Analytics', priority: 1 },
-  { href: '/profile', label: 'Profile', priority: 2 },
-  { href: '/battle', label: 'Battle', priority: 2 },
-  { href: '/subjects', label: 'Subjects', priority: 2 },
-  { href: '/compare', label: 'Compare', priority: 2 },
-  { href: '/bulk', label: 'Bulk', priority: 3 },
-  { href: '/twin', label: 'Twin', priority: 3 },
-  { href: '/wrapped', label: 'Wrapped', priority: 3 },
-  { href: '/tools/cgpa-calculator', label: 'Tools', priority: 3 },
+  { href: '/result', label: 'Results', tier: 1 },
+  { href: '/analytics', label: 'Analytics', tier: 1 },
+  { href: '/profile', label: 'Profile', tier: 1 },
+  { href: '/subjects', label: 'Subjects', tier: 1 },
+  { href: '/compare', label: 'Compare', tier: 1 },
+  { href: '/battle', label: 'Battle', tier: 1 },
+  { href: '/wrapped', label: 'Wrapped', tier: 2 },
+  { href: '/twin', label: 'Twin', tier: 2 },
+  { href: '/bulk', label: 'Bulk', tier: 2 },
+  { href: '/tools/cgpa-calculator', label: 'CGPA Calc', tier: 2 },
+  { href: '/about', label: 'About', tier: 2 },
 ];
 
 const collegeOptions: { id: College; color: string }[] = [
@@ -28,17 +29,15 @@ const collegeOptions: { id: College; color: string }[] = [
   { id: 'igdtuw', color: '#10B981' },
 ];
 
-const priorityVisibility: Record<number, string> = {
-  1: '',                // always visible
-  2: 'hidden sm:flex',  // show at sm+
-  3: 'hidden md:flex',  // show at md+
+const barVisibility: Record<number, string> = {
+  1: 'hidden lg:inline-flex',
+  2: 'hidden xl:inline-flex',
 };
 
-// In the dropdown, hide links already visible in the bar at that breakpoint
-const priorityDropdownHide: Record<number, string> = {
-  1: 'hidden',              // always in bar → always hide in dropdown
-  2: 'sm:hidden',           // in bar at sm+ → hide at sm+
-  3: 'md:hidden',           // in bar at md+ → hide at md+
+// The menu panel holds whatever the bar can't fit at the current width.
+const panelVisibility: Record<number, string> = {
+  1: 'lg:hidden',
+  2: 'xl:hidden',
 };
 
 function CollegeSwitch() {
@@ -60,7 +59,10 @@ function CollegeSwitch() {
     <div ref={ref} className="relative">
       <button
         onClick={() => setOpen(o => !o)}
-        className="flex items-center gap-1 text-xs font-bold px-2 py-1.5 rounded-lg border cursor-pointer transition-all duration-200"
+        aria-label={`College: ${COLLEGE_LABELS[college]}. Change college`}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        className="flex items-center gap-1 text-xs font-bold px-2 h-9 rounded-lg border cursor-pointer transition-all duration-200"
         style={{
           borderColor: 'var(--accent)',
           backgroundColor: 'var(--accent-light)',
@@ -127,24 +129,49 @@ function CollegeSwitch() {
 }
 
 export function Navbar() {
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const pathname = usePathname();
+  // The menu is "open for a path": navigating anywhere (incl. browser back) closes it, no effect needed.
+  const [menuPath, setMenuPath] = useState<string | null>(null);
+  const menuOpen = menuPath === pathname;
+  const setMenuOpen = (open: boolean | ((o: boolean) => boolean)) =>
+    setMenuPath(typeof open === 'function' ? (open(menuOpen) ? pathname : null) : open ? pathname : null);
+  const { college } = useCollege();
 
-  const isLinkActive = (href: string) =>
-    href === '/' ? pathname === '/' : pathname === href || pathname.startsWith(href + '/');
+  const isLinkActive = (href: string) => pathname === href || pathname.startsWith(href + '/');
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenuPath(null); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [menuOpen]);
 
   return (
-    <header className="sticky top-0 z-50 w-full border-b" style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}>
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center gap-2">
-        {/* Nav links — progressively revealed by screen width */}
-        <nav className="flex items-center gap-0.5 min-w-0">
+    <header
+      className="sticky top-0 z-50 w-full border-b backdrop-blur-md"
+      style={{ backgroundColor: 'color-mix(in srgb, var(--surface) 88%, transparent)', borderColor: 'var(--border)' }}
+    >
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 h-14 flex items-center gap-3">
+        {/* Brand mark — doubles as the Home link */}
+        <Link
+          href="/"
+          aria-label={`ResultHub ${COLLEGE_LABELS[college]} home`}
+          className="shrink-0 flex items-center text-[15px] sm:text-base leading-none tracking-tight"
+          style={{ fontFamily: 'var(--font-bungee), Bungee, sans-serif', color: 'var(--text-primary)' }}
+        >
+          RESULTHUB<span style={{ color: 'var(--accent)' }}>{COLLEGE_LABELS[college]}</span>
+        </Link>
+
+        {/* Inline links (desktop) */}
+        <nav aria-label="Main" className="hidden lg:flex items-center gap-0.5 min-w-0 ml-2">
           {navLinks.map(link => {
             const active = isLinkActive(link.href);
             return (
               <Link
                 key={link.href}
                 href={link.href}
-                className={`rh-nav-link whitespace-nowrap shrink-0 ${priorityVisibility[link.priority]}`}
+                aria-current={active ? 'page' : undefined}
+                className={`rh-nav-link whitespace-nowrap shrink-0 ${barVisibility[link.tier]}`}
                 style={active ? { color: 'var(--accent)', backgroundColor: 'var(--accent-light)', fontWeight: 600 } : undefined}
               >
                 {link.label}
@@ -153,48 +180,56 @@ export function Navbar() {
           })}
         </nav>
 
-        {/* Right: college selector + theme toggle + hamburger */}
+        {/* Right: college selector + theme toggle + menu */}
         <div className="flex items-center gap-1.5 ml-auto shrink-0">
           <CollegeSwitch />
           <ThemeToggle />
-
-          {/* Hamburger — visible until md when all links are shown */}
           <button
-            className="md:hidden flex items-center justify-center w-9 h-9"
-            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            style={{ color: 'var(--text-secondary)' }}
+            className="xl:hidden flex items-center justify-center w-9 h-9 rounded-lg transition-colors"
+            onClick={() => setMenuOpen(o => !o)}
+            aria-label={menuOpen ? 'Close menu' : 'Open menu'}
+            aria-expanded={menuOpen}
+            aria-controls="rh-nav-panel"
+            style={{ color: 'var(--text-secondary)', backgroundColor: menuOpen ? 'var(--background)' : undefined }}
           >
-            {mobileMenuOpen ? (
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            {menuOpen ? (
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
                 <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
               </svg>
             ) : (
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <line x1="3" y1="6" x2="21" y2="6" /><line x1="3" y1="12" x2="21" y2="12" /><line x1="3" y1="18" x2="21" y2="18" />
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                <line x1="4" y1="7" x2="20" y2="7" /><line x1="4" y1="12" x2="20" y2="12" /><line x1="4" y1="17" x2="20" y2="17" />
               </svg>
             )}
           </button>
         </div>
       </div>
 
-      {/* Dropdown — only shows links not yet visible at current breakpoint */}
-      {mobileMenuOpen && (
+      {/* Menu panel — only the links the bar can't fit at this width */}
+      {menuOpen && (
         <div
-          className="md:hidden border-t"
+          id="rh-nav-panel"
+          className="xl:hidden border-t animate-in fade-in slide-in-from-top-1 duration-150"
           style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}
         >
-          <nav className="flex flex-col py-2">
-            {navLinks.map(link => (
-              <Link
-                key={link.href}
-                href={link.href}
-                className={`px-4 py-3 text-sm font-medium transition-colors ${priorityDropdownHide[link.priority]}`}
-                style={{ color: 'var(--text-secondary)' }}
-                onClick={() => setMobileMenuOpen(false)}
-              >
-                {link.label}
-              </Link>
-            ))}
+          <nav aria-label="Main menu" className="max-w-7xl mx-auto px-3 sm:px-6 py-3 grid grid-cols-2 sm:grid-cols-3 gap-1">
+            {navLinks.map(link => {
+              const active = isLinkActive(link.href);
+              return (
+                <Link
+                  key={link.href}
+                  href={link.href}
+                  aria-current={active ? 'page' : undefined}
+                  className={`px-3 py-2.5 rounded-lg text-sm font-medium transition-colors hover:bg-[var(--background)] ${panelVisibility[link.tier]}`}
+                  style={active
+                    ? { color: 'var(--accent)', backgroundColor: 'var(--accent-light)', fontWeight: 600 }
+                    : { color: 'var(--text-secondary)' }}
+                  onClick={() => setMenuOpen(false)}
+                >
+                  {link.label}
+                </Link>
+              );
+            })}
           </nav>
         </div>
       )}

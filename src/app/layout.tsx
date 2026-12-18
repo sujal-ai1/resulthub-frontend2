@@ -9,6 +9,7 @@ import { CollegePicker } from '@/components/CollegePicker';
 import { Navbar } from '@/components/Navbar';
 import { FooterBrand } from '@/components/FooterBrand';
 import { NewFeatureAnnouncement } from '@/components/NewFeatureAnnouncement';
+import { PublicChrome } from '@/components/PublicChrome';
 import { GoogleAnalytics } from '@next/third-parties/google';
 
 const inter = Inter({
@@ -189,11 +190,11 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <body style={{ fontFamily: 'var(--font-inter), Inter, system-ui, sans-serif' }}>
         <ThemeProvider>
           <CollegeProvider isBot={isBot}>
-          <CollegePicker />
+          <PublicChrome><CollegePicker /></PublicChrome>
           <div className="min-h-screen flex flex-col overflow-x-hidden" style={{ backgroundColor: 'var(--background)' }}>
 
             {/* ── Navigation ── */}
-            <Navbar />
+            <PublicChrome><Navbar /></PublicChrome>
 
             {/* ── Main content ── */}
             <main className="flex-1">
@@ -201,19 +202,21 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             </main>
 
             {/* ── Footer ── */}
-            <footer className="border-t py-6" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}>
-              <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-2">
-                <FooterBrand />
-                <div className="flex items-center gap-4 text-sm" style={{ color: 'var(--text-muted)' }}>
-                  <Link href="/dtu" className="hover:underline">Result Hub DTU</Link>
-                  <Link href="/analytics" className="hover:underline">Analytics</Link>
-                  <Link href="/subjects" className="hover:underline">Subjects</Link>
-                  <Link href="/wrapped" className="hover:underline">Wrapped</Link>
+            <PublicChrome>
+              <footer className="border-t py-6" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}>
+                <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-2">
+                  <FooterBrand />
+                  <div className="flex items-center gap-4 text-sm" style={{ color: 'var(--text-muted)' }}>
+                    <Link href="/dtu" className="hover:underline">Result Hub DTU</Link>
+                    <Link href="/analytics" className="hover:underline">Analytics</Link>
+                    <Link href="/subjects" className="hover:underline">Subjects</Link>
+                    <Link href="/wrapped" className="hover:underline">Wrapped</Link>
+                  </div>
                 </div>
-              </div>
-            </footer>
+              </footer>
+            </PublicChrome>
           </div>
-          <NewFeatureAnnouncement />
+          <PublicChrome><NewFeatureAnnouncement /></PublicChrome>
           </CollegeProvider>
         </ThemeProvider>
       </body>

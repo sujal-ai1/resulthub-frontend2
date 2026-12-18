@@ -5,6 +5,22 @@ import {
     PieChart, Pie, Cell, LineChart, Line, AreaChart, Area
 } from 'recharts';
 
+// CSS vars so tooltips follow light/dark theme (hardcoded #1e293b made labels unreadable in light mode).
+const TOOLTIP_STYLE = {
+    backgroundColor: 'var(--surface-elevated)',
+    border: '1px solid var(--border)',
+    borderRadius: '8px',
+    color: 'var(--text-primary)',
+    fontSize: '13px',
+};
+const TOOLTIP_LABEL_STYLE = { color: 'var(--text-primary)', fontWeight: 600 };
+const fmt2 = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(2));
+
+// Best → worst, covering NSUT (O/A+/…), DTU (P) and IGDTUW (A+ top) scales.
+const GRADE_ORDER = ['O', 'A+', 'A', 'B+', 'B', 'C+', 'C', 'D', 'P', 'E', 'F', 'FD'];
+// Older API responses use "0" for O and lower-case "c"; RL/blank aren't grades.
+const normalizeGradeKey = (g: string) => (g === '0' ? 'O' : g.trim().toUpperCase());
+
 const COLORS = ['#3b82f6', '#0ea5e9', '#6366f1', '#8b5cf6', '#10b981', '#f59e0b', '#ef4444', '#ec4899', '#14b8a6', '#f43f5e'];
 
 export function DepartmentComparisonChart({ data }: { data: any[] }) {
@@ -16,7 +32,7 @@ export function DepartmentComparisonChart({ data }: { data: any[] }) {
                     <CartesianGrid strokeDasharray="3 3" stroke="#334155" horizontal={false} />
                     <XAxis type="number" domain={[0, 10]} stroke="#94a3b8" />
                     <YAxis dataKey="Name" type="category" stroke="#94a3b8" width={60} fontSize={12} />
-                    <Tooltip contentStyle={{ backgroundColor: '#1e293b', borderColor: '#334155', borderRadius: '8px' }} cursor={{ fill: '#334155', opacity: 0.4 }} />
+                    <Tooltip contentStyle={TOOLTIP_STYLE} labelStyle={TOOLTIP_LABEL_STYLE} cursor={{ fill: '#334155', opacity: 0.4 }} />
                     <Legend wrapperStyle={{ paddingTop: '10px' }} />
                     <Bar dataKey="highestCGPA" name="Highest" fill="#10b981" radius={[0, 4, 4, 0]} barSize={8} />
                     <Bar dataKey="AverageCGPA" name="Average" fill="#3b82f6" radius={[0, 4, 4, 0]} barSize={8} />
@@ -53,7 +69,7 @@ export function CgpaDistributionChart({ data }: { data: any[] }) {
                     <CartesianGrid strokeDasharray="3 3" stroke="#334155" vertical={false} />
                     <XAxis dataKey="range" stroke="#94a3b8" />
                     <YAxis stroke="#94a3b8" />
-                    <Tooltip contentStyle={{ backgroundColor: '#1e293b', borderColor: '#334155', borderRadius: '8px' }} cursor={{ fill: '#334155', opacity: 0.4 }} />
+                    <Tooltip contentStyle={TOOLTIP_STYLE} labelStyle={TOOLTIP_LABEL_STYLE} cursor={{ fill: '#334155', opacity: 0.4 }} />
                     <Bar dataKey="count" name="Students" fill="#8b5cf6" radius={[4, 4, 0, 0]}>
                         {data.map((entry, index) => (
                             <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
@@ -66,7 +82,14 @@ export function CgpaDistributionChart({ data }: { data: any[] }) {
 }
 
 export function GradeDistributionChart({ data }: { data: Record<string, number> }) {
-    const chartData = Object.entries(data).map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value);
+    const merged: Record<string, number> = {};
+    for (const [k, v] of Object.entries(data)) {
+        const g = normalizeGradeKey(k);
+        if (!g || g === 'RL') continue;
+        merged[g] = (merged[g] || 0) + v;
+    }
+    const rank = (g: string) => { const i = GRADE_ORDER.indexOf(g); return i === -1 ? GRADE_ORDER.length : i; };
+    const chartData = Object.entries(merged).map(([name, value]) => ({ name, value })).sort((a, b) => rank(a.name) - rank(b.name));
     return (
         <div className="h-[300px] w-full">
             <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
@@ -74,7 +97,7 @@ export function GradeDistributionChart({ data }: { data: Record<string, number> 
                     <CartesianGrid strokeDasharray="3 3" stroke="#334155" vertical={false} />
                     <XAxis dataKey="name" stroke="#94a3b8" />
                     <YAxis stroke="#94a3b8" />
-                    <Tooltip contentStyle={{ backgroundColor: '#1e293b', borderColor: '#334155', borderRadius: '8px' }} cursor={{ fill: '#334155', opacity: 0.4 }} />
+                    <Tooltip contentStyle={TOOLTIP_STYLE} labelStyle={TOOLTIP_LABEL_STYLE} cursor={{ fill: '#334155', opacity: 0.4 }} />
                     <Bar dataKey="value" name="Count" fill="#0ea5e9" radius={[4, 4, 0, 0]} />
                 </BarChart>
             </ResponsiveContainer>
@@ -96,8 +119,8 @@ export function YearlyTrendChart({ data }: { data: any[] }) {
                     </defs>
                     <CartesianGrid strokeDasharray="3 3" stroke="#334155" vertical={false} />
                     <XAxis dataKey="year" stroke="#94a3b8" />
-                    <YAxis domain={['dataMin - 1', 'dataMax + 1']} stroke="#94a3b8" />
-                    <Tooltip contentStyle={{ backgroundColor: '#1e293b', borderColor: '#334155', borderRadius: '8px' }} />
+                    <YAxis domain={[(min: number) => Math.floor(min - 0.5), (max: number) => Math.min(10, Math.ceil(max + 0.5))]} allowDecimals={false} stroke="#94a3b8" />
+                    <Tooltip contentStyle={TOOLTIP_STYLE} labelStyle={TOOLTIP_LABEL_STYLE} />
                     <Area type="monotone" dataKey="averageCGPA" name="Average CGPA" stroke="#10b981" fillOpacity={1} fill="url(#colorCgpa)" strokeWidth={3} />
                 </AreaChart>
             </ResponsiveContainer>
@@ -112,8 +135,8 @@ export function SemesterTrendChart({ data }: { data: any[] }) {
                 <LineChart data={data} margin={{ top: 20, right: 30, left: 0, bottom: 0 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#334155" vertical={false} />
                     <XAxis dataKey="semester" stroke="#94a3b8" />
-                    <YAxis domain={['dataMin - 0.5', 'dataMax + 0.5']} stroke="#94a3b8" />
-                    <Tooltip contentStyle={{ backgroundColor: '#1e293b', borderColor: '#334155', borderRadius: '8px' }} />
+                    <YAxis domain={['dataMin - 0.5', 'dataMax + 0.5']} tickFormatter={fmt2} stroke="#94a3b8" />
+                    <Tooltip contentStyle={TOOLTIP_STYLE} labelStyle={TOOLTIP_LABEL_STYLE} />
                     <Line type="monotone" dataKey="averageSGPA" name="Average SGPA" stroke="#f59e0b" strokeWidth={3} dot={{ r: 4 }} activeDot={{ r: 6 }} />
                 </LineChart>
             </ResponsiveContainer>
@@ -129,7 +152,7 @@ export function MarksHistogramChart({ data }: { data: { range: string; count: nu
                     <CartesianGrid strokeDasharray="3 3" stroke="#334155" vertical={false} />
                     <XAxis dataKey="range" stroke="#94a3b8" fontSize={12} />
                     <YAxis stroke="#94a3b8" allowDecimals={false} />
-                    <Tooltip contentStyle={{ backgroundColor: '#1e293b', borderColor: '#334155', borderRadius: '8px' }} cursor={{ fill: '#334155', opacity: 0.4 }} />
+                    <Tooltip contentStyle={TOOLTIP_STYLE} labelStyle={TOOLTIP_LABEL_STYLE} cursor={{ fill: '#334155', opacity: 0.4 }} />
                     <Bar dataKey="count" name="Students" fill="#6366f1" radius={[4, 4, 0, 0]} />
                 </BarChart>
             </ResponsiveContainer>
@@ -146,7 +169,7 @@ export function BranchAvgMarksChart({ data }: { data: { branch_code: string; avg
                     <CartesianGrid strokeDasharray="3 3" stroke="#334155" vertical={false} />
                     <XAxis dataKey="branch_code" stroke="#94a3b8" fontSize={12} />
                     <YAxis domain={[0, 10]} stroke="#94a3b8" />
-                    <Tooltip contentStyle={{ backgroundColor: '#1e293b', borderColor: '#334155', borderRadius: '8px' }} cursor={{ fill: '#334155', opacity: 0.4 }} />
+                    <Tooltip contentStyle={TOOLTIP_STYLE} labelStyle={TOOLTIP_LABEL_STYLE} cursor={{ fill: '#334155', opacity: 0.4 }} />
                     <Bar dataKey="avg_marks" name="Avg GPA" fill="#0ea5e9" radius={[4, 4, 0, 0]} />
                 </BarChart>
             </ResponsiveContainer>
@@ -162,8 +185,8 @@ export function SubjectYearTrendChart({ data }: { data: { year_of_study: string;
                 <LineChart data={sorted} margin={{ top: 20, right: 30, left: 0, bottom: 0 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#334155" vertical={false} />
                     <XAxis dataKey="year_of_study" stroke="#94a3b8" fontSize={12} />
-                    <YAxis domain={['dataMin - 0.5', 'dataMax + 0.5']} stroke="#94a3b8" />
-                    <Tooltip contentStyle={{ backgroundColor: '#1e293b', borderColor: '#334155', borderRadius: '8px' }} />
+                    <YAxis domain={['dataMin - 0.5', 'dataMax + 0.5']} tickFormatter={fmt2} stroke="#94a3b8" />
+                    <Tooltip contentStyle={TOOLTIP_STYLE} labelStyle={TOOLTIP_LABEL_STYLE} />
                     <Line type="monotone" dataKey="avg_marks" name="Avg GPA" stroke="#f59e0b" strokeWidth={3} dot={{ r: 4 }} activeDot={{ r: 6 }} />
                 </LineChart>
             </ResponsiveContainer>
@@ -180,7 +203,7 @@ export function TopPerformersByBranchChart({ data }: { data: { branch: string; c
                     <CartesianGrid strokeDasharray="3 3" stroke="#334155" vertical={false} />
                     <XAxis dataKey="branch" stroke="#94a3b8" fontSize={12} />
                     <YAxis stroke="#94a3b8" allowDecimals={false} />
-                    <Tooltip contentStyle={{ backgroundColor: '#1e293b', borderColor: '#334155', borderRadius: '8px' }} cursor={{ fill: '#334155', opacity: 0.4 }} />
+                    <Tooltip contentStyle={TOOLTIP_STYLE} labelStyle={TOOLTIP_LABEL_STYLE} cursor={{ fill: '#334155', opacity: 0.4 }} />
                     <Bar dataKey="count" name="Top Performers" fill="#10b981" radius={[4, 4, 0, 0]}>
                         {sorted.map((_, index) => (
                             <Cell key={`cell-${index}`} fill={index === 0 ? '#3b82f6' : index < 3 ? '#10b981' : '#0ea5e9'} />

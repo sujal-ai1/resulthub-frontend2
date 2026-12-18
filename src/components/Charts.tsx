@@ -39,7 +39,10 @@ export function SgpaChart({ data }: { data: Sgpa[] }) {
                         stroke={AXIS_COLOR}
                         tickLine={false}
                         axisLine={false}
-                        domain={['dataMin - 0.5', 10]}
+                        // Snap the floor to a 0.5 step so ticks read 8.5 / 9 / 9.5 / 10, not 8.67 / 9.02 / 9.37.
+                        domain={[(dataMin: number) => Math.max(0, Math.floor((dataMin - 0.25) * 2) / 2), 10]}
+                        allowDecimals
+                        tickFormatter={(v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(1))}
                         tick={{ fontSize: 12 }}
                     />
                     <Tooltip
