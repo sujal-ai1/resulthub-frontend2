@@ -59,14 +59,32 @@ export interface SubjectAnalytics {
     marks_histogram: { range: string; count: number }[];
     branch_breakdown: { branch_code: string; total_students: number; avg_marks: number; low_grade_percentage: number }[];
     semester_breakdown: { semester: number | string; total_students: number; avg_marks: number }[];
-    year_breakdown: { year_of_study: string; total_students: number; avg_marks: number; low_grade_percentage: number }[];
-    top_scorers: { roll_no: string; marks: number; grade: string; branch_code: string }[];
+    year_breakdown: { year_of_study: string; total_students: number; avg_marks: number; low_grade_percentage: number; most_common_grade?: string }[];
+    top_scorers: { roll_no: string; marks: number; grade: string; branch_code: string; name?: string }[];
     comparison: {
         overall_avg_marks_all_subjects: number;
         difference_from_overall: number;
         harder_than_percentage: number;
     };
     verdict: { label: string; reason: string };
+    // ── Added by backend 1610eea (optional: older API deployments omit them) ──
+    scope?: { year: string | null; branch: string | null };
+    max_scorers_count?: number;
+    relative_difficulty?: {
+        avg_delta_vs_cgpa: number;
+        label: 'Scoring' | 'On par' | 'Tougher than usual';
+        scored_above_own_cgpa_pct: number;
+        sample_size: number;
+    } | null;
+    /** Ordered best → worst; prefer over iterating grade_distribution keys. */
+    grade_breakdown?: { grade: string; count: number; percentage: number; grade_points: number }[];
+    cgpa_band_breakdown?: {
+        cgpa_band: '<6' | '6-7' | '7-8' | '8-9' | '9+';
+        total_students: number;
+        avg_marks: number;
+        most_common_grade: string;
+        low_grade_percentage: number;
+    }[];
 }
 
 export interface TwinData {
@@ -149,6 +167,8 @@ export interface WrappedData {
     bottom_subjects: WrappedSubject[];
     subject_rankings: WrappedSubject[];
     ai_narrative: string | null;
+    /** Number of batchmates batch_percentile is computed against (newer API only). */
+    batch_size?: number;
 }
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'https://api.resulthubnsut.com/api';
@@ -234,8 +254,16 @@ export const fetchStats = async (college: string = 'nsut') => {
     return json.data;
 };
 
-export const fetchSubjectAnalytics = async (code: string, college: string = 'nsut'): Promise<SubjectAnalytics | null> => {
-    const res = await fetch(`${apiUrl(college)}/subjects/${encodeURIComponent(code.trim())}/analytics`, { cache: 'no-store' });
+export const fetchSubjectAnalytics = async (
+    code: string,
+    college: string = 'nsut',
+    filters: { year?: string; branch?: string } = {},
+): Promise<SubjectAnalytics | null> => {
+    const params = new URLSearchParams();
+    if (filters.year) params.set('year', filters.year);
+    if (filters.branch) params.set('branch', filters.branch);
+    const qs = params.toString() ? `?${params}` : '';
+    const res = await fetch(`${apiUrl(college)}/subjects/${encodeURIComponent(code.trim())}/analytics${qs}`, { cache: 'no-store' });
     if (!res.ok) {
         if (res.status === 404) return null;
         throw new Error('Failed to fetch subject analytics');
@@ -305,10 +333,22 @@ export const getBranchesByBatch = (batchYear: string): string[] => {
     ];
 };
 
+/** Thrown for 404/429 so the UI can show the API's own message (e.g. "Available semesters: 1, 2, 3"). */
+export class ApiMessageError extends Error {
+    constructor(message: string, public status: number) {
+        super(message);
+        this.name = 'ApiMessageError';
+    }
+}
+
 export const fetchWrapped = async (rollNo: string, semester: number, college: string = 'nsut'): Promise<WrappedData | null> => {
     const res = await fetch(`${apiUrl(college)}/wrapped/${rollNo.trim().toUpperCase()}/${semester}`, { cache: 'no-store' });
     if (!res.ok) {
-        if (res.status === 404 || res.status === 429) return null;
+        if (res.status === 404 || res.status === 429) {
+            const body = await res.json().catch(() => null);
+            if (typeof body?.message === 'string' && body.message) throw new ApiMessageError(body.message, res.status);
+            return null;
+        }
         throw new Error('Failed to fetch wrapped data');
     }
     const json = await res.json();

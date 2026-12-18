@@ -299,8 +299,10 @@ export default function StudentProfileClient({ rollNo }: { rollNo: string }) {
 
     const sgpas = sorted.filter(s => s.sgpa > 0).map(s => s.sgpa);
     const lastTwo = sgpas.slice(-2);
+    // Ignore sub-0.1 wobbles: a 9.45 → 9.40 dip shouldn't be flagged red as "Declining".
+    const TREND_EPS = 0.1;
     const trend = lastTwo.length === 2
-        ? lastTwo[1] > lastTwo[0] ? 'up' : lastTwo[1] < lastTwo[0] ? 'down' : 'stable'
+        ? lastTwo[1] - lastTwo[0] >= TREND_EPS ? 'up' : lastTwo[0] - lastTwo[1] >= TREND_EPS ? 'down' : 'stable'
         : 'stable';
 
     const hasTrend = sorted.length > 1;

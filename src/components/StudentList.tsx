@@ -69,25 +69,36 @@ function RankCell({ rank }: { rank: number }) {
     );
 }
 
-function SemChips({ student }: { student: Student }) {
-    if (!student.semesters?.length) return <span style={{ color: 'var(--text-muted)' }}>—</span>;
-    const sorted = [...student.semesters].sort((a, b) => Number(a.semester) - Number(b.semester));
+// Fixed-width per-semester SGPA bars + latest SGPA. Chips wrapped onto 2–3 lines for
+// 4th-years (8 sems) and made rows uneven; bars stay one line and show the trend at a glance.
+function SemSparkline({ student }: { student: Student }) {
+    const sorted = (student.semesters ?? [])
+        .filter(s => s.sgpa > 0)
+        .sort((a, b) => Number(a.semester) - Number(b.semester));
+    if (!sorted.length) return <span style={{ color: 'var(--text-muted)' }}>—</span>;
+
+    const BAR_W = 7, GAP = 3, H = 22, FLOOR = 5; // bars scale from SGPA 5 → 10
+    const width = sorted.length * BAR_W + (sorted.length - 1) * GAP;
+    const latest = sorted[sorted.length - 1];
+    const summary = sorted.map(s => `S${s.semester}: ${formatGrade(s.sgpa, 2)}`).join(' · ');
+    const color = (v: number) => (v >= 9 ? 'var(--success)' : v >= 7.5 ? 'var(--accent)' : v >= 6 ? 'var(--warning)' : 'var(--danger)');
+
     return (
-        <div className="flex flex-wrap gap-1">
-            {sorted.map(s => (
-                <span
-                    key={s.semester}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium"
-                    style={{
-                        backgroundColor: 'var(--background)',
-                        border: '1px solid var(--border)',
-                        color: 'var(--text-secondary)',
-                    }}
-                >
-                    <span style={{ color: 'var(--text-muted)', fontSize: '0.625rem' }}>S{s.semester}</span>
-                    <span style={{ color: 'var(--text-primary)', fontWeight: 600 }}>{s.sgpa > 0 ? formatGrade(s.sgpa, 2) : '—'}</span>
-                </span>
-            ))}
+        <div className="flex items-center gap-2.5" title={summary}>
+            <svg width={width} height={H} viewBox={`0 0 ${width} ${H}`} role="img" aria-label={`Semester SGPAs — ${summary}`} className="shrink-0">
+                {sorted.map((s, i) => {
+                    const h = Math.max(3, ((Math.min(10, s.sgpa) - FLOOR) / (10 - FLOOR)) * H);
+                    return (
+                        <rect key={s.semester} x={i * (BAR_W + GAP)} y={H - h} width={BAR_W} height={h} rx={1.5} fill={color(s.sgpa)} opacity={i === sorted.length - 1 ? 1 : 0.55}>
+                            <title>{`S${s.semester}: ${formatGrade(s.sgpa, 2)}`}</title>
+                        </rect>
+                    );
+                })}
+            </svg>
+            <span className="text-xs whitespace-nowrap">
+                <span style={{ color: 'var(--text-muted)' }}>S{latest.semester} </span>
+                <span className="font-semibold tabular-nums" style={{ color: 'var(--text-primary)' }}>{formatGrade(latest.sgpa, 2)}</span>
+            </span>
         </div>
     );
 }
@@ -296,7 +307,7 @@ export default function StudentList({
                                                 {s.credits_completed}
                                             </span>
                                         </td>
-                                        <td><SemChips student={s} /></td>
+                                        <td><SemSparkline student={s} /></td>
                                     </tr>
                                 );
                             })}

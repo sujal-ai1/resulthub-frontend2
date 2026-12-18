@@ -1,11 +1,34 @@
 "use client";
 
 import { useState, useCallback, useRef, useEffect } from 'react';
-import { fetchWrapped, WrappedData } from '@/lib/data';
+import { fetchWrapped, WrappedData, ApiMessageError } from '@/lib/data';
 import { ChevronRight, ChevronLeft, X, Loader2, Sparkles } from 'lucide-react';
 import { useCollege, COLLEGE_LABELS } from '@/components/CollegeProvider';
 import { formatGrade } from '@/lib/utils';
 import { RollNoPrompt } from '@/components/RollNoPrompt';
+
+// Percentiles count ties in the student's favour, so a topper gets 100.
+// "Better than 100%" reads wrong — phrase it as a "top X%" band instead.
+function standingLabel(percentile: number | undefined | null): string | null {
+    if (percentile == null || Number.isNaN(percentile)) return null;
+    if (percentile >= 99.5) return 'Top of the batch';
+    const top = Math.max(1, Math.round(100 - percentile));
+    return `Top ${top}%`;
+}
+
+// The LLM narrative sometimes uses *emphasis* / **bold** markdown — render it instead of showing asterisks.
+function NarrativeText({ text }: { text: string }) {
+    const parts = text.split(/(\*\*[^*\n]+\*\*|\*[^*\n]+\*)/g);
+    return (
+        <>
+            {parts.map((part, i) => {
+                if (/^\*\*[^*]+\*\*$/.test(part)) return <strong key={i} style={{ color: 'var(--text-primary)' }}>{part.slice(2, -2)}</strong>;
+                if (/^\*[^*]+\*$/.test(part)) return <strong key={i} style={{ color: 'var(--text-primary)', fontWeight: 600 }}>{part.slice(1, -1)}</strong>;
+                return <span key={i}>{part}</span>;
+            })}
+        </>
+    );
+}
 
 // ── Slide 1: Intro ────────────────────────────────────────
 function Slide1({ data }: { data: WrappedData }) {
@@ -75,9 +98,17 @@ function Slide2({ data }: { data: WrappedData }) {
                     <p className="text-xl font-semibold" style={{ color: trendColor }}>
                         {trendLabel} {(data.sgpa_change ?? 0) !== 0 ? `${(data.sgpa_change ?? 0) > 0 ? '+' : ''}${formatGrade(data.sgpa_change ?? 0, 2)} from last semester` : 'Same as last semester'}
                     </p>
-                    <p className="text-base" style={{ color: 'var(--text-secondary)' }}>
-                        Better than <strong style={{ color: 'var(--accent)' }}>{(data.batch_percentile ?? 0).toFixed(1)}%</strong> of your batch
-                    </p>
+                    {standingLabel(data.batch_percentile) && (
+                        <p className="text-base" style={{ color: 'var(--text-secondary)' }}>
+                            <strong style={{ color: 'var(--accent)' }}>{standingLabel(data.batch_percentile)}</strong>
+                            {(data.batch_percentile ?? 0) < 99.5 && ' of your batch'}
+                            {data.batch_size ? (
+                                <span className="block text-sm mt-1" style={{ color: 'var(--text-muted)' }}>
+                                    among {data.batch_size.toLocaleString()} batchmates
+                                </span>
+                            ) : null}
+                        </p>
+                    )}
                 </div>
             </div>
         </div>
@@ -102,12 +133,9 @@ function Slide3({ data }: { data: WrappedData }) {
                 >
                     {best.grade}
                 </div>
-                {best.marks !== undefined && (
+                {best.percentile != null && (
                     <p className="text-xl font-semibold" style={{ color: 'var(--text-secondary)' }}>
-                        {best.marks}
-                        {best.percentile != null && (
-                            <span> • {best.percentile.toFixed(0)}th percentile</span>
-                        )}
+                        {standingLabel(best.percentile)} in this subject
                     </p>
                 )}
                 {best.total_students && (
@@ -138,20 +166,17 @@ function Slide4({ data }: { data: WrappedData }) {
                 >
                     {tough.grade}
                 </div>
-                {tough.marks !== undefined && (
-                    <p className="text-xl font-semibold" style={{ color: 'var(--text-secondary)' }}>
-                        {tough.marks}
-                    </p>
-                )}
                 <p className="text-base italic" style={{ color: 'var(--text-muted)' }}>
-                    "It pushed you — and you pushed back."
+                    &ldquo;It pushed you — and you pushed back.&rdquo;
                 </p>
                 {tough.percentile != null && (
                     <div className="mt-2">
-                        <div className="w-48 h-1 rounded-full mx-auto overflow-hidden" style={{ backgroundColor: 'var(--border)' }}>
-                            <div className="h-full rounded-full" style={{ width: `${tough.percentile}%`, backgroundColor: 'var(--warning)' }} />
+                        <div className="w-48 h-1.5 rounded-full mx-auto overflow-hidden" style={{ backgroundColor: 'var(--border)' }}>
+                            <div className="h-full rounded-full" style={{ width: `${Math.min(100, tough.percentile)}%`, backgroundColor: 'var(--warning)' }} />
                         </div>
-                        <p className="text-xs mt-1" style={{ color: 'var(--text-muted)' }}>{tough.percentile.toFixed(0)}th percentile</p>
+                        <p className="text-xs mt-1.5" style={{ color: 'var(--text-muted)' }}>
+                            Still {standingLabel(tough.percentile)?.toLowerCase()} of your batch here
+                        </p>
                     </div>
                 )}
             </div>
@@ -165,8 +190,11 @@ function Slide5({ data }: { data: WrappedData }) {
     return (
         <div className="wrapped-slide justify-center px-6 py-16" style={{ backgroundColor: 'var(--background)' }}>
             <div className="max-w-sm mx-auto w-full">
-                <p className="text-sm font-semibold tracking-[0.1em] uppercase mb-6 text-center" style={{ color: 'var(--text-muted)' }}>
+                <p className="text-sm font-semibold tracking-[0.1em] uppercase mb-1 text-center" style={{ color: 'var(--text-muted)' }}>
                     Your subject leaderboard
+                </p>
+                <p className="text-xs mb-6 text-center" style={{ color: 'var(--text-muted)' }}>
+                    Percentile vs. your batchmates in each subject
                 </p>
                 <div className="space-y-3">
                     {rankings.map((s, i) => (
@@ -211,7 +239,13 @@ function Slide6({ data }: { data: WrappedData }) {
     const handleShare = () => {
         const url = `${window.location.origin}/wrapped/${data.rollNo}/${data.semester}`;
         const brandName = `ResultHub${COLLEGE_LABELS[college]}`;
-        const msg = `${data.personality_emoji} I'm "${data.academic_personality}" with ${formatGrade(data.sgpa ?? 0, 2)} SGPA this semester!\n\nCheck out my Semester ${data.semester} Wrapped on ${brandName}:\n${url}`;
+        const text = `${data.personality_emoji} I'm "${data.academic_personality}" with ${formatGrade(data.sgpa ?? 0, 2)} SGPA this semester!\n\nCheck out my Semester ${data.semester} Wrapped on ${brandName}:`;
+        const msg = `${text}\n${url}`;
+        // Native share sheet on phones (WhatsApp/Instagram are where these get posted); clipboard elsewhere.
+        if (typeof navigator.share === 'function' && window.matchMedia('(pointer: coarse)').matches) {
+            navigator.share({ title: `Semester ${data.semester} Wrapped`, text, url }).catch(() => {});
+            return;
+        }
         navigator.clipboard.writeText(msg).then(() => {
             setCopied(true);
             setTimeout(() => setCopied(false), 2000);
@@ -226,9 +260,18 @@ function Slide6({ data }: { data: WrappedData }) {
                     {data.academic_personality}
                 </h2>
                 {data.ai_narrative && (
-                    <p className="text-sm leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                        {data.ai_narrative}
-                    </p>
+                    <div
+                        className="text-left rounded-2xl p-4 sm:p-5 max-h-[38dvh] overflow-y-auto"
+                        style={{ backgroundColor: 'var(--surface)', border: '1px solid var(--border)' }}
+                        onClick={e => e.stopPropagation()}
+                    >
+                        <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.12em] mb-2" style={{ color: 'var(--accent)' }}>
+                            <Sparkles size={12} /> Your semester, in a nutshell
+                        </p>
+                        <p className="text-sm leading-relaxed whitespace-pre-line" style={{ color: 'var(--text-secondary)' }}>
+                            <NarrativeText text={data.ai_narrative} />
+                        </p>
+                    </div>
                 )}
                 <div className="flex items-center justify-center gap-2 pt-2">
                     <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
@@ -303,7 +346,7 @@ function SemesterPicker({ rollNo, onGenerate }: { rollNo: string; onGenerate: (s
                     type="submit"
                     disabled={loading}
                     className="w-full h-12 rounded-xl font-bold text-white flex items-center justify-center gap-2 transition-all"
-                    style={{ backgroundColor: loading ? '#E5B89A' : 'var(--accent)' }}
+                    style={{ backgroundColor: 'var(--accent)', opacity: loading ? 0.7 : 1 }}
                 >
                     {loading ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}
                     {loading ? 'Generating your Wrapped…' : 'Generate My Wrapped'}
@@ -324,6 +367,7 @@ export function WrappedClient({ initialRollNo, initialSemester }: WrappedClientP
     const [data, setData] = useState<WrappedData | null>(null);
     const [slide, setSlide] = useState(0);
     const [error, setError] = useState('');
+    const [availableSemesters, setAvailableSemesters] = useState<number[]>([]);
     const [generating, setGenerating] = useState(false);
     const containerRef = useRef<HTMLDivElement>(null);
     const { college } = useCollege();
@@ -333,6 +377,7 @@ export function WrappedClient({ initialRollNo, initialSemester }: WrappedClientP
     const handleGenerate = async (semester: number) => {
         if (!rollNo) return;
         setError('');
+        setAvailableSemesters([]);
         setGenerating(true);
         try {
             const result = await fetchWrapped(rollNo, semester, college);
@@ -342,8 +387,15 @@ export function WrappedClient({ initialRollNo, initialSemester }: WrappedClientP
             }
             setData(result);
             setSlide(0);
-        } catch {
-            setError('Something went wrong. Please try again.');
+        } catch (e) {
+            if (e instanceof ApiMessageError) {
+                // API says e.g. "No records found for semester 5. Available semesters: 1, 2, 3"
+                setError(e.message);
+                const m = e.message.match(/Available semesters:\s*([\d,\s]+)/i);
+                if (m) setAvailableSemesters(m[1].split(',').map(n => parseInt(n, 10)).filter(n => !Number.isNaN(n)));
+            } else {
+                setError('Something went wrong. Please try again.');
+            }
         } finally {
             setGenerating(false);
         }
@@ -389,6 +441,9 @@ export function WrappedClient({ initialRollNo, initialSemester }: WrappedClientP
                 <p className="text-sm font-medium" style={{ color: 'var(--text-secondary)' }}>
                     Generating your Wrapped…
                 </p>
+                <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                    Writing your semester story — this can take a few seconds the first time.
+                </p>
             </div>
         );
     }
@@ -411,8 +466,24 @@ export function WrappedClient({ initialRollNo, initialSemester }: WrappedClientP
                 <SemesterPicker rollNo={rollNo!} onGenerate={handleGenerate} />
                 {error && (
                     <div className="max-w-lg mx-auto px-4 -mt-4">
-                        <div className="card p-4 border-red-200" style={{ backgroundColor: 'var(--danger-bg)' }}>
+                        <div className="card p-4" role="alert" style={{ backgroundColor: 'var(--danger-bg)', borderColor: 'color-mix(in srgb, var(--danger) 30%, transparent)' }}>
                             <p className="text-sm" style={{ color: 'var(--danger)' }}>{error}</p>
+                            {availableSemesters.length > 0 && (
+                                <div className="flex flex-wrap items-center gap-2 mt-3">
+                                    <span className="text-xs" style={{ color: 'var(--text-secondary)' }}>Try:</span>
+                                    {availableSemesters.map(s => (
+                                        <button
+                                            key={s}
+                                            type="button"
+                                            onClick={() => handleGenerate(s)}
+                                            className="h-8 px-3 rounded-lg text-xs font-bold border"
+                                            style={{ backgroundColor: 'var(--surface)', color: 'var(--text-primary)', borderColor: 'var(--border)' }}
+                                        >
+                                            Semester {s}
+                                        </button>
+                                    ))}
+                                </div>
+                            )}
                         </div>
                     </div>
                 )}

@@ -164,7 +164,7 @@ export default function HomeFilters({
             <div className="space-y-3 text-center">
                 <div>
                     <BrandHeading
-                        className="text-3xl sm:text-7xl tracking-tight font-black"
+                        className="text-3xl sm:text-5xl tracking-tight font-black"
                         style={{ fontFamily: 'var(--font-bungee), Bungee, sans-serif', color: 'var(--text-primary)' }}
                     />
                     <p
